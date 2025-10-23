@@ -1,5 +1,6 @@
 const Review = require('../models/Review');
 
+// Create a review
 exports.createReview = async (req, res) => {
   try {
     const review = new Review(req.body);
@@ -10,12 +11,16 @@ exports.createReview = async (req, res) => {
   }
 };
 
+// Get reviews (filtered by service, package, or stylist)
 exports.getReviews = async (req, res) => {
   try {
-    const { serviceId, packageId } = req.query;
+    const { serviceId, packageId, stylistId } = req.query;
     const filter = {};
+
     if (serviceId) filter.serviceId = serviceId;
     if (packageId) filter.packageId = packageId;
+    if (stylistId) filter.stylistId = stylistId;
+
     const reviews = await Review.find(filter).populate('userId', 'name');
     res.json(reviews);
   } catch (err) {
@@ -23,6 +28,7 @@ exports.getReviews = async (req, res) => {
   }
 };
 
+// Like a review
 exports.likeReview = async (req, res) => {
   try {
     const review = await Review.findByIdAndUpdate(

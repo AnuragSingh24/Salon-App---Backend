@@ -16,12 +16,23 @@ exports.createBooking = async (req, res) => {
       return res.status(403).json({ error: 'Access denied. Insufficient permissions.' });
     }
 
-    // Proceed with booking creation
-    const { serviceIds, date, timeSlot, totalPrice, notes } = req.body;
-    const booking = new Booking({ userId, serviceIds, date, timeSlot, totalPrice, notes });
+    // Extract booking details from request body
+    const { serviceIds, stylistIds, date, timeSlot, totalPrice, notes } = req.body;
+
+    // Create and save booking
+    const booking = new Booking({
+      userId,
+      serviceIds,
+      stylistIds,
+      date,
+      timeSlot,
+      totalPrice,
+      notes
+    });
+
     await booking.save();
 
-    res.status(201).json({ message: 'Booking created successfully' });
+    res.status(201).json({ message: 'Booking created successfully', booking });
   } catch (err) {
     res.status(400).json({ error: err.message });
   }

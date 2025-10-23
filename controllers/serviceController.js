@@ -1,25 +1,41 @@
 const Service = require('../models/Service');
+const jwt = require('jsonwebtoken');
 
-exports.createService = async (req, res) => {
+// Admin role check
+function checkAdmin(req) {
+  const token = req.headers.authorization?.split(' ')[1];
+  if (!token) throw new Error('Access denied. No token provided.');
+
+  const decoded = jwt.verify(token, process.env.JWT_SECRET);
+  if (decoded.role !== 'admin') throw new Error('Access denied. Admins only.');
+
+  return decoded;
+}
+
+// Create service (admin only)
+async function createService(req, res) {
   try {
+    checkAdmin(req);
     const service = new Service(req.body);
     await service.save();
     res.status(201).json(service);
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
-};
+}
 
-exports.getServices = async (req, res) => {
+// Get all services (public)
+async function getServices(req, res) {
   try {
     const services = await Service.find();
     res.json(services);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
-};
+}
 
-exports.getServiceById = async (req, res) => {
+// Get service by ID (public)
+async function getServiceById(req, res) {
   try {
     const service = await Service.findById(req.params.id);
     if (!service) return res.status(404).json({ error: 'Service not found' });
@@ -27,24 +43,36 @@ exports.getServiceById = async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
-};
+}
 
-exports.updateService = async (req, res) => {
+// Update service (admin only)
+async function updateService(req, res) {
   try {
+    checkAdmin(req);
     const service = await Service.findByIdAndUpdate(req.params.id, req.body, { new: true });
     if (!service) return res.status(404).json({ error: 'Service not found' });
     res.json(service);
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
-};
+}
 
-exports.deleteService = async (req, res) => {
+// Delete service (admin only)
+async function deleteService(req, res) {
   try {
+    checkAdmin(req);
     const service = await Service.findByIdAndDelete(req.params.id);
     if (!service) return res.status(404).json({ error: 'Service not found' });
     res.json({ message: 'Service deleted' });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
+}
+
+module.exports = {
+  createService,
+  getServices,
+  getServiceById,
+  updateService,
+  deleteService
 };

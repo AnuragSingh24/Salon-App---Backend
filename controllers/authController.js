@@ -7,7 +7,7 @@ exports.signup = async (req, res) => {
     const { firstname , lastname , email, password, phone } = req.body;
     const passwordHash = await bcrypt.hash(password, 10);
     const user = new User({ firstname, lastname , email, passwordHash, phone });
-    await user.save();d
+    await user.save();
     res.status(201).json({ message: 'User registered successfully' });
   } catch (err) {
     res.status(400).json({ error: err.message });

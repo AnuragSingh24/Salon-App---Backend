@@ -5,6 +5,7 @@ const authRoutes = require('./routes/auth');
 const bookingRoutes = require('./routes/booking');
 const serviceRoutes = require('./routes/service');
 const packageRoutes = require("./routes/package");
+const contactRoutes = require("./routes/mail");
 
 dotenv.config();
 const app = express();
@@ -20,6 +21,6 @@ app.use('/api/auth', authRoutes);
 app.use('/api/bookings', bookingRoutes);
 app.use('/api/services', serviceRoutes);
 app.use('api/package', packageRoutes);
-
+app.use('api/contact', contactRoutes);
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
