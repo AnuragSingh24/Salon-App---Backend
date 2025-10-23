@@ -4,10 +4,10 @@ const jwt = require('jsonwebtoken');
 
 exports.signup = async (req, res) => {
   try {
-    const { name, email, password, phone } = req.body;
+    const { firstname , lastname , email, password, phone } = req.body;
     const passwordHash = await bcrypt.hash(password, 10);
-    const user = new User({ name, email, passwordHash, phone });
-    await user.save();
+    const user = new User({ firstname, lastname , email, passwordHash, phone });
+    await user.save();d
     res.status(201).json({ message: 'User registered successfully' });
   } catch (err) {
     res.status(400).json({ error: err.message });
@@ -21,7 +21,7 @@ exports.login = async (req, res) => {
     if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
       return res.status(401).json({ error: 'Invalid credentials' });
     }
-    const token = jwt.sign({ userId: user._id }, process.env.JWT_SECRET);
+    const token = jwt.sign({ userId: user._id , role : user.role }, process.env.JWT_SECRET);
     res.json({ token });
   } catch (err) {
     res.status(400).json({ error: err.message });
