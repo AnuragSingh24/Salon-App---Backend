@@ -18,6 +18,11 @@ exports.createBooking = async (req, res) => {
 
     // Extract booking details from request body
     const { serviceIds, stylistIds, date, timeSlot, totalPrice, notes } = req.body;
+      const exists = await Booking.findOne({ date, timeSlot, stylistIds });
+
+    if (exists) {
+      return res.status(400).json({ error: "Slot already booked. Try different time." });
+    }
 
     // Create and save booking
     const booking = new Booking({
@@ -40,86 +45,27 @@ exports.createBooking = async (req, res) => {
 
 
 
-exports.availableSlots = async (req, res) => {
+exports.checkAvailability = async (req, res) => {
   try {
-    const timeSlotRaw = req.query.timeSlot;
-    const timeSlot = normalizeSlot(timeSlotRaw);
-    if (!timeSlot) {
-      return res.status(400).json({ error: 'timeSlot is required' });
-    }
+    const { date, timeSlot, stylistId } = req.body;
 
-    const specialty = req.query.specialty; // optional
-    const query = {
-      isActive: true,
-      availableSlots: timeSlot, // exact match in array
-    };
-    if (specialty) {
-      query.specialty = new RegExp(`^${specialty}$`, 'i');
-    }
+    if (!date || !timeSlot || !stylistId)
+      return res.status(400).json({ error: "Missing required fields" });
 
-    const stylists = await Stylist.find(query)
-      .sort({ rating: -1, name: 1 })
-      .lean();
+    // Check if stylist already has booking
+    const exists = await Booking.findOne({ date, timeSlot, stylistIds: stylistId });
 
-    return res.json(stylists);
-  } catch (err) {
-    console.error('[GET /stylists/available] Error:', err);
-    return res.status(500).json({ error: err.message ?? 'Internal Server Error' });
-  }
-};
-
-
-
-exports.check = async (req, res) => {
-  try {
-    const { stylistId, date, timeSlot: timeSlotRaw } = req.body;
-    if (!stylistId) return res.status(400).json({ error: 'stylistId is required' });
-    if (!date)      return res.status(400).json({ error: 'date is required' });
-    if (!timeSlotRaw) return res.status(400).json({ error: 'timeSlot is required' });
-
-    const timeSlot = normalizeSlot(timeSlotRaw);
-    const bookingDate = new Date(date);
-
-    // 1) Stylist has this slot and is active?
-    const stylist = await Stylist.findOne({
-      _id: stylistId,
-      isActive: true,
-      availableSlots: timeSlot,
-    }).lean();
-
-    if (!stylist) {
-      return res.json({
+    if (exists) {
+      return res.status(200).json({
         available: false,
-        reason: 'Stylist does not have this time slot available or is inactive.',
+        message: "Slot already booked for this stylist."
       });
     }
 
-    // 2) Check for existing booking that conflicts (same stylist, date, timeslot)
-    const conflicting = await Booking.findOne({
-      stylistId,
-      timeSlot,
-      // Match same calendar day (if time-of-day in timeSlot is already handled)
-      date: bookingDate,
-      status: { $in: ['pending', 'confirmed', 'completed'] }, // anything not cancelled
-    }).lean();
+    return res.status(200).json({ available: true });
 
-    if (conflicting) {
-      return res.json({
-        available: false,
-        reason: 'This time slot is already booked for the stylist.',
-      });
-    }
-
-    // Available
-    return res.json({
-      available: true,
-      reason: 'Stylist is available for this time slot.',
-      stylist,
-    });
   } catch (err) {
-    console.error('[POST /availability/check] Error:', err);
-    return res.status(500).json({ error: err.message ?? 'Internal Server Error' });
+    res.status(500).json({ error: err.message });
   }
 };
-
 

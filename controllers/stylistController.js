@@ -13,12 +13,13 @@ const checkAdmin = (req) => {
 };
 
 
+
 const checkCust = (req) => {
   const token = req.headers.authorization?.split(' ')[1];
   if (!token) throw new Error('Access denied. No token provided.');
 
   const decoded = jwt.verify(token, process.env.JWT_SECRET);
-  if (decoded.role !== 'customer') throw new Error('Access denied. Admins only.');
+  if (decoded.role !== 'customer' && decoded.role !== 'admin') throw new Error('Access denied customer only and admin.');
 
   return decoded;
 };
