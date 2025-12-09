@@ -12,6 +12,7 @@ async function sendMail(req, res) {
         pass: process.env.EMAIL_PASS
       }
     });
+    console.log("gmail connected");
 
     const mailOptions = {
       from: process.env.EMAIL_USER,

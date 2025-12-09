@@ -12,6 +12,17 @@ const checkAdmin = (req) => {
   return decoded;
 };
 
+
+const checkCust = (req) => {
+  const token = req.headers.authorization?.split(' ')[1];
+  if (!token) throw new Error('Access denied. No token provided.');
+
+  const decoded = jwt.verify(token, process.env.JWT_SECRET);
+  if (decoded.role !== 'customer') throw new Error('Access denied. Admins only.');
+
+  return decoded;
+};
+
 // Create stylist
 async function createStylist(req, res) {
   try {
@@ -27,7 +38,7 @@ async function createStylist(req, res) {
 // Get all stylists
 async function getStylists(req, res) {
   try {
-    checkAdmin(req);
+    checkCust(req);
     const stylists = await Stylist.find();
     res.json(stylists);
   } catch (err) {

@@ -1,11 +1,14 @@
+
 const mongoose = require('mongoose');
 
 const userSchema = new mongoose.Schema({
-  firstname : String,
-  lastname : String,
-  email: { type: String, unique: true },
-  passwordHash: String,
-  phone: String,
+  firstname: { type: String, trim: true },
+  lastname: { type: String, trim: true },
+  email: { type: String, unique: true, required: true, lowercase: true },
+  passwordHash: { type: String, required: true },
+  phone: { type: String, trim: true },
+  birthdate: { type: Date }, // ✅ Added birthdate
+  address: { type: String, trim: true }, // ✅ Added address
   role: { type: String, enum: ['customer', 'admin'], default: 'customer' },
   createdAt: { type: Date, default: Date.now }
 });

@@ -1,0 +1,136 @@
+
+// controllers/profileController.js
+
+// GET /api/profile - return current user's profile
+
+// controllers/profileController.js
+const jwt = require('jsonwebtoken');
+const User = require('../models/User');
+const Booking = require('../models/Booking');
+exports.getMyProfile = async (req, res) => {
+  try {
+    // 1) Extract token from Authorization header
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+
+    if (!token) {
+      return res.status(401).json({ error: 'Access denied. No token provided.' });
+    }
+
+    // 2) Verify and decode
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const userId = decoded.userId; // <-- you said you set this in your JWT
+
+    // 3) Fetch user
+    const user = await User.findById(userId).select('-passwordHash');
+    if (!user) return res.status(404).json({ error: 'User not found' });
+
+    return res.json({ user });
+  } catch (err) {
+    return res.status(401).json({ error: err.message || 'Invalid token' });
+  }
+}
+
+
+// PUT /api/profile - update current user's profile
+
+
+function getDecodedFromReq(req) {
+  const authHeader = req.headers.authorization || '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+  if (!token) {
+    const err = new Error('Access denied. No token provided.');
+    err.code = 401;
+    throw err;
+  }
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    return decoded; // expected payload: { userId, role, ... }
+  } catch (e) {
+    const err = new Error('Invalid token');
+    err.code = 401;
+    throw err;
+  }
+}
+
+exports.updateMyProfile = async (req, res) => {
+  try {
+    const decoded = getDecodedFromReq(req);
+    const userId = decoded.userId;
+
+    const { firstname, lastname, phone, birthdate, address } = req.body;
+
+    const updates = {};
+    if (typeof firstname === 'string') updates.firstname = firstname.trim();
+    if (typeof lastname === 'string') updates.lastname = lastname.trim();
+    if (typeof phone === 'string') updates.phone = phone.trim();
+    if (typeof address === 'string') updates.address = address.trim();
+    // birthdate: allow ISO string or Date
+    if (birthdate) {
+      const d = new Date(birthdate);
+      if (!isNaN(d.getTime())) updates.birthdate = d;
+    }
+
+    const user = await User.findByIdAndUpdate(
+      userId,
+      { $set: updates },
+      { new: true, runValidators: true }
+    ).select('-passwordHash');
+
+    if (!user) return res.status(404).json({ error: 'User not found' });
+
+    return res.json({ message: 'Profile updated', user });
+  } catch (err) {
+    const status = err.message.includes('Access denied') ? 401 : 400;
+    return res.status(status).json({ error: err.message });
+  }
+}
+
+
+
+exports.getUpcomingConfirmedBookings = async (req, res) => {
+  try {
+    const decoded = getDecodedFromReq(req);
+    const userId = decoded.userId;
+
+    // Start of current day (to include later today)
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+    // If `date` is a Date field:
+    const bookings = await Booking.find({
+      userId,
+      status: 'confirmed',
+      date: { $gte: startOfToday }, // upcoming includes today and future
+    })
+      .sort({ date: 1 }) // earliest first; optionally add timeSlot sort if you store a proper datetime
+      .select('-__v')    // remove internal fields if you like
+      .lean();
+
+    return res.json({ bookings });
+  } catch (err) {
+    return res.status(err.code || 400).json({ error: err.message });
+  }
+};
+
+
+
+// (Optional) Admin-only: GET /api/profile/:id - get any user by id
+exports.getUserById = async (req, res) => {
+  try {
+    if (req.user.role !== 'admin') {
+      return res.status(403).json({ error: 'Access denied. Admins only.' });
+    }
+
+    const { id } = req.params;
+    const user = await User.findById(id).select('-passwordHash').lean();
+
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    return res.json({ user });
+  } catch (err) {
+    return res.status(400).json({ error: err.message });
+  }
+};

@@ -34,6 +34,38 @@ async function getServices(req, res) {
   }
 }
 
+
+async function getServiceHeaderPrams(req , res) {
+
+   
+ try {
+    // Read from query param: /api/services?category=nails
+    const raw = (req.query.category);
+    const cat = raw?.trim().toLowerCase();
+
+    const valid = ['hair', 'spa', 'nails', 'makeup', 'all'] ;
+    const category = (cat && valid.includes(cat )) ? cat : 'all';
+
+    // For debugging, to confirm what server actually receives
+    console.log({
+      queryCategoryRaw: raw,
+      normalizedCategory: category,
+      time: new Date().toISOString(),
+    });
+
+    const query = category === 'all'
+      ? {}
+      : { category: new RegExp(`^${category}$`, 'i') }; // exact, case-insensitive
+
+    const services = await Service.find(query).sort({ id: 1 }).lean();
+    return res.json(services);
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: err.message ?? 'Internal Server Error' });
+  }
+  
+}
+
 // Get service by ID (public)
 async function getServiceById(req, res) {
   try {
@@ -74,5 +106,6 @@ module.exports = {
   getServices,
   getServiceById,
   updateService,
-  deleteService
+  deleteService,
+  getServiceHeaderPrams
 };
