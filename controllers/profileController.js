@@ -7,6 +7,7 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const Booking = require('../models/Booking');
+const Review = require('../models/Reviews');
 exports.getMyProfile = async (req, res) => {
   try {
     // 1) Extract token from Authorization header
@@ -93,25 +94,40 @@ exports.getUpcomingConfirmedBookings = async (req, res) => {
     const decoded = getDecodedFromReq(req);
     const userId = decoded.userId;
 
-    // Start of current day (to include later today)
     const now = new Date();
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const startOfToday = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate()
+    );
 
-    // If `date` is a Date field:
     const bookings = await Booking.find({
       userId,
-      status: 'confirmed',
-      date: { $gte: startOfToday }, // upcoming includes today and future
+      status: { $in: ['pending', 'confirmed'] },
+      date: { $gte: startOfToday }
     })
-      .sort({ date: 1 }) // earliest first; optionally add timeSlot sort if you store a proper datetime
-      .select('-__v')    // remove internal fields if you like
+      .populate({
+        path: 'serviceIds',
+        select: 'name duration price'
+      })
+      .populate({
+        path: 'packageId',
+        select: 'name duration price image'
+      })
+      .populate({
+        path: 'stylistIds',
+        select: 'name'
+      })
+      .sort({ date: 1, timeSlot: 1 })
+      .select('-__v')
       .lean();
 
     return res.json({ bookings });
   } catch (err) {
-    return res.status(err.code || 400).json({ error: err.message });
+    return res.status(400).json({ error: err.message });
   }
 };
+
 
 
 
@@ -134,3 +150,91 @@ exports.getUserById = async (req, res) => {
     return res.status(400).json({ error: err.message });
   }
 };
+
+
+exports.cancelBooking = async (req, res) => {
+  try {
+    const decoded = getDecodedFromReq(req);
+
+    if (!decoded) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
+
+    const userId = decoded.userId;
+    const { id } = req.params;
+
+    if (!id) {
+      return res.status(400).json({ error: 'Booking ID is required' });
+    }
+
+    // ✅ Update status instead of deleting
+    const booking = await Booking.findOneAndUpdate(
+      { _id: id, userId },
+      { status: 'cancelled' },
+      { new: true }
+    );
+
+    if (!booking) {
+      return res.status(404).json({ error: 'Booking not found.' });
+    }
+
+    return res.json({
+      message: 'Booking cancelled successfully',
+      booking,
+    });
+
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+};
+
+
+
+/* ===========================
+   COMPLETED APPOINTMENT HISTORY
+=========================== */
+exports.getAppointmentHistory = async (req, res) => {
+  try {
+    const decoded = getDecodedFromReq(req);
+    const { userId } = decoded;
+
+    const bookings = await Booking.find({
+      userId,
+      status: { $in: ['completed'] }
+    })
+      .populate('serviceIds', 'title price')
+      .populate('stylistIds', 'name')
+      .sort({ date: -1 })
+      .lean();
+
+    const formatted = await Promise.all(
+      bookings.map(async (b) => {
+
+        const review = await Review.findOne({
+          bookingId: b._id
+        }).lean();
+
+        return {
+          id: b._id,
+          serviceTitle: b.serviceIds?.[0]?.title || 'Service',
+          stylistName: b.stylistIds?.[0]?.name || 'Stylist',
+          date: b.date,
+          time: b.timeSlot,
+          price: b.totalPrice,
+          review: review
+            ? {
+                rating: review.rating,
+                comment: review.comment
+              }
+            : null
+        };
+      })
+    );
+
+    res.json({ bookings: formatted });
+
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};
+

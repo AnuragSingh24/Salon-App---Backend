@@ -5,6 +5,9 @@ const serviceSchema = new mongoose.Schema({
   description: String,
   duration: { type: Number, required: true }, // in minutes
   price: { type: Number, required: true },
+    image: {
+    type: String
+  },
   category: String
 });
 

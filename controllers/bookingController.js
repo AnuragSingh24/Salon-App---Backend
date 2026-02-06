@@ -1,71 +1,162 @@
 const Booking = require('../models/Booking');
 const jwt = require('jsonwebtoken');
+const Review = require('../models/Reviews'); 
+const getDecodedFromReq = (req) => {
+  const authHeader = req.headers.authorization;
 
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    throw new Error('Authorization token missing');
+  }
+
+  const token = authHeader.split(' ')[1];
+
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+
+    if (!decoded || !decoded.userId) {
+      throw new Error('Invalid token payload');
+    }
+
+    return decoded; // { userId, email, role, iat, exp }
+  } catch (err) {
+    throw new Error('Invalid or expired token');
+  }
+};
+
+/* ===========================
+   CREATE BOOKING
+=========================== */
 exports.createBooking = async (req, res) => {
   try {
-    // Extract token from headers
-    const token = req.headers.authorization?.split(' ')[1];
-    if (!token) return res.status(401).json({ error: 'Access denied. No token provided.' });
+    const decoded = getDecodedFromReq(req);
 
-    // Verify token
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const { userId, role } = decoded;
-
-    // Role-based access check
-    if (role !== 'customer') {
-      return res.status(403).json({ error: 'Access denied. Insufficient permissions.' });
-    }
-
-    // Extract booking details from request body
-    const { serviceIds, stylistIds, date, timeSlot, totalPrice, notes } = req.body;
-      const exists = await Booking.findOne({ date, timeSlot, stylistIds });
-
-    if (exists) {
-      return res.status(400).json({ error: "Slot already booked. Try different time." });
-    }
-
-    // Create and save booking
-    const booking = new Booking({
-      userId,
+    const {
+      bookingType,
       serviceIds,
+      packageId,
       stylistIds,
       date,
       timeSlot,
       totalPrice,
-      notes
+      customerInfo
+    } = req.body;
+
+    const booking = await Booking.create({
+      userId: decoded.userId,          // ✅ THIS WAS MISSING
+      bookingType,
+      serviceIds: bookingType === 'service' ? serviceIds : [],
+      packageId: bookingType === 'package' ? packageId : null,
+      stylistIds,
+      date: new Date(date),            // ✅ ensure Date type
+      timeSlot,
+      totalPrice,
+      customerInfo,
+      status: 'pending'                // ✅ explicit is better
     });
 
-    await booking.save();
-
-    res.status(201).json({ message: 'Booking created successfully', booking });
+    res.status(201).json({ booking });
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    res.status(500).json({ error: err.message });
   }
 };
 
 
 
+/* ===========================
+   CHECK AVAILABILITY
+=========================== */
 exports.checkAvailability = async (req, res) => {
   try {
     const { date, timeSlot, stylistId } = req.body;
 
-    if (!date || !timeSlot || !stylistId)
+    if (!date || !timeSlot || !stylistId) {
       return res.status(400).json({ error: "Missing required fields" });
+    }
 
-    // Check if stylist already has booking
-    const exists = await Booking.findOne({ date, timeSlot, stylistIds: stylistId });
+    const exists = await Booking.findOne({
+      date,
+      timeSlot,
+      stylistIds: stylistId
+    });
 
     if (exists) {
       return res.status(200).json({
         available: false,
-        message: "Slot already booked for this stylist."
+        reason: "Slot already booked for this stylist."
       });
     }
 
-    return res.status(200).json({ available: true });
+    res.status(200).json({ available: true });
 
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 };
 
+exports.getPendingReviewBookings = async (req, res) => {
+  try {
+    const decoded = getDecodedFromReq(req);
+
+    // 1️⃣ Get completed bookings of logged-in user
+    const bookings = await Booking.find({
+      userId: decoded.userId,
+      status: 'completed'
+    })
+      .populate('serviceIds')
+      .populate('packageId')
+      .populate('stylistIds')
+      .sort({ date: -1 });
+
+    if (!bookings.length) {
+      return res.status(200).json({ bookings: [] });
+    }
+
+    // 2️⃣ Get all reviews for these bookings
+    const reviews = await Review.find({
+      bookingId: { $in: bookings.map(b => b._id) }
+    });
+
+    const reviewedBookingIds = new Set(
+      reviews.map(r => r.bookingId.toString())
+    );
+
+    // 3️⃣ Filter bookings without review
+    const filteredBookings = bookings
+      .filter(b => !reviewedBookingIds.has(b._id.toString()))
+      .map((booking) => {
+
+        let serviceName = '';
+
+        if (booking.bookingType === 'service' && booking.serviceIds.length > 0) {
+          serviceName = booking.serviceIds.map(s => s.name).join(', ');
+        }
+
+        if (booking.bookingType === 'package' && booking.packageId) {
+          serviceName = booking.packageId.name;
+        }
+
+        const stylistName = booking.stylistIds.length > 0
+          ? booking.stylistIds.map(s => s.name).join(', ')
+          : 'Not Assigned';
+
+        return {
+          id: booking._id,
+          serviceName,
+          stylistName,
+          date: booking.date.toLocaleDateString('en-US', {
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric'
+          }),
+          time: booking.timeSlot,
+          hasReview: false, // always false here
+          price: `$${booking.totalPrice}`
+        };
+      });
+
+    res.status(200).json({ bookings: filteredBookings });
+
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};

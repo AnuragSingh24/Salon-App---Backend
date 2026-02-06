@@ -1,12 +1,32 @@
 const User = require('../models/User');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const getDecodedFromReq = (req) => {
+  const authHeader = req.headers.authorization;
 
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    throw new Error('Authorization token missing');
+  }
+
+  const token = authHeader.split(' ')[1];
+
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+
+    if (!decoded || !decoded.userId) {
+      throw new Error('Invalid token payload');
+    }
+
+    return decoded; // { userId, email, role, iat, exp }
+  } catch (err) {
+    throw new Error('Invalid or expired token');
+  }
+};
 exports.signup = async (req, res) => {
   try {
-    const { firstname , lastname , email, password, phone } = req.body;
+    const { firstname, lastname, email, password, phone } = req.body;
     const passwordHash = await bcrypt.hash(password, 10);
-    const user = new User({ firstname, lastname , email, passwordHash, phone });
+    const user = new User({ firstname, lastname, email, passwordHash, phone });
     await user.save();
     res.status(201).json({ message: 'User registered successfully' });
   } catch (err) {
@@ -21,9 +41,65 @@ exports.login = async (req, res) => {
     if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
       return res.status(401).json({ error: 'Invalid credentials' });
     }
-    const token = jwt.sign({ userId: user._id , role : user.role }, process.env.JWT_SECRET);
+    const token = jwt.sign(
+      { userId: user._id, role: user.role },
+      process.env.JWT_SECRET,
+      { expiresIn: "1d" }
+    );
+
     res.json({ token });
   } catch (err) {
     res.status(400).json({ error: err.message });
+  }
+};
+
+
+exports.changePassword = async (req, res) => {
+  try {
+    const decoded = getDecodedFromReq(req);
+
+    const { currentPassword, newPassword } = req.body;
+
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ error: "All fields are required" });
+    }
+
+    const user = await User.findById(decoded.userId);
+    if (!user) {
+      return res.status(404).json({ error: "User not found" });
+    }
+
+    // Check current password
+    const isMatch = await bcrypt.compare(
+      currentPassword,
+      user.passwordHash
+    );
+
+    if (!isMatch) {
+      return res.status(400).json({ error: "Current password is incorrect" });
+    }
+
+    // Prevent same password reuse
+    const isSamePassword = await bcrypt.compare(
+      newPassword,
+      user.passwordHash
+    );
+
+    if (isSamePassword) {
+      return res.status(400).json({
+        error: "New password cannot be same as current password",
+      });
+    }
+
+    // Hash new password
+    const salt = await bcrypt.genSalt(10);
+    user.passwordHash = await bcrypt.hash(newPassword, salt);
+
+    await user.save();
+
+    res.json({ message: "Password changed successfully" });
+
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
 };

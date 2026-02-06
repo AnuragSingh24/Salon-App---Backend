@@ -2,6 +2,12 @@ const mongoose = require('mongoose');
 
 const reviewSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    bookingId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Booking',
+    required: true,
+    unique: true // ✅ one review per booking
+  },
   stylistId: { type: mongoose.Schema.Types.ObjectId, ref: 'Stylist' }, // <-- Added stylist reference
   serviceId: { type: mongoose.Schema.Types.ObjectId, ref: 'Service' },
   packageId: { type: mongoose.Schema.Types.ObjectId, ref: 'Package' },
