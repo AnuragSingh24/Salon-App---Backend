@@ -202,7 +202,7 @@ exports.getAppointmentHistory = async (req, res) => {
       userId,
       status: { $in: ['completed'] }
     })
-      .populate('serviceIds', 'title price')
+      .populate('serviceIds', 'name price')
       .populate('stylistIds', 'name')
       .sort({ date: -1 })
       .lean();
@@ -216,7 +216,7 @@ exports.getAppointmentHistory = async (req, res) => {
 
         return {
           id: b._id,
-          serviceTitle: b.serviceIds?.[0]?.title || 'Service',
+          serviceTitle: b.serviceIds?.[0]?.name || 'Service',
           stylistName: b.stylistIds?.[0]?.name || 'Stylist',
           date: b.date,
           time: b.timeSlot,

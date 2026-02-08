@@ -1,6 +1,30 @@
 const Booking = require('../models/Booking');
 const jwt = require('jsonwebtoken');
 const Review = require('../models/Reviews'); 
+
+function checkAdmin(req) {
+  try {
+    const token = req.headers.authorization?.split(" ")[1];
+
+    if (!token) {
+      return { error: "Access denied. No token provided." };
+    }
+
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+
+    if (decoded.role !== "admin") {
+      return { error: "Access denied. Admins only." };
+    }
+
+    return { user: decoded };
+
+  } catch (err) {
+    return { error: "Invalid or expired token." };
+  }
+}
+
+
+
 const getDecodedFromReq = (req) => {
   const authHeader = req.headers.authorization;
 
@@ -158,5 +182,70 @@ exports.getPendingReviewBookings = async (req, res) => {
 
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+};
+
+exports.deleteBooking = async (req, res) => {
+  try {
+    checkAdmin(req);
+    const { id } = req.params;
+
+    const booking = await Booking.findById(id);
+
+    if (!booking) {
+      return res.status(404).json({
+        success: false,
+        message: "Booking not found"
+      });
+    }
+
+    await Booking.findByIdAndDelete(id);
+
+    return res.status(200).json({
+      success: true,
+      message: "Booking deleted successfully"
+    });
+
+  } catch (error) {
+    console.error("Delete booking error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Server Error"
+    });
+  }
+};
+
+exports.updateBookingStatus = async (req, res) => {
+  try {
+
+    checkAdmin(req);
+    const { id } = req.params;
+    const { status } = req.body;
+
+    const updatedBooking = await Booking.findByIdAndUpdate(
+      id,
+      { status },
+      { new: true }
+    );
+
+    if (!updatedBooking) {
+      return res.status(404).json({
+        success: false,
+        message: "Booking not found"
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Status updated successfully",
+      data: updatedBooking
+    });
+
+  } catch (error) {
+    console.error("Update Booking Status Error:", error);
+    res.status(500).json({
+      success: false,
+      message: "Server Error"
+    });
   }
 };

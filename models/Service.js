@@ -8,6 +8,10 @@ const serviceSchema = new mongoose.Schema({
     image: {
     type: String
   },
+   active: {
+    type: Boolean,
+    default: true   // change to false if you want new services inactive by default
+  },
   category: String
 });
 

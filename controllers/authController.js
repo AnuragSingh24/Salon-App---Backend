@@ -24,9 +24,9 @@ const getDecodedFromReq = (req) => {
 };
 exports.signup = async (req, res) => {
   try {
-    const { firstname, lastname, email, password, phone } = req.body;
+    const { firstname, lastname, email, password, phone , role } = req.body;
     const passwordHash = await bcrypt.hash(password, 10);
-    const user = new User({ firstname, lastname, email, passwordHash, phone });
+    const user = new User({ firstname, lastname, email, passwordHash, phone , role });
     await user.save();
     res.status(201).json({ message: 'User registered successfully' });
   } catch (err) {
@@ -47,7 +47,7 @@ exports.login = async (req, res) => {
       { expiresIn: "1d" }
     );
 
-    res.json({ token });
+    res.json({ token , role: user.role });
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
