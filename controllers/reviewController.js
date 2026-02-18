@@ -1,6 +1,6 @@
 const Review = require('../models/Reviews');
 const Booking = require('../models/Booking');
-
+const User = require('../models/User');
 const jwt = require('jsonwebtoken');
 // Create a review
 // exports.createReview = async (req, res) => {
@@ -13,6 +13,16 @@ const jwt = require('jsonwebtoken');
 //   }
 // };
 
+function checkAdmin(req) {
+  const token = req.headers.authorization?.split(' ')[1];
+  if (!token) throw new Error('Access denied. No token provided.');
+
+  const decoded = jwt.verify(token, process.env.JWT_SECRET);
+  if (decoded.role !== 'admin') throw new Error('Access denied. Admins only.');
+
+  return decoded;
+}
+
 
 const getDecodedFromReq = (req) => {
   const authHeader = req.headers.authorization;
@@ -22,7 +32,7 @@ const getDecodedFromReq = (req) => {
   }
 
   const token = authHeader.split(' ')[1];
-   console.log(token);
+  console.log(token);
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
@@ -47,7 +57,7 @@ exports.createReview = async (req, res) => {
     }
 
     const { userId } = decoded;
-    const { bookingId, rating, reviewText, recommend } = req.body;
+    const { bookingId, rating, comment } = req.body;
 
     // ✅ Validate rating
     if (!rating || rating < 1 || rating > 5) {
@@ -84,8 +94,7 @@ exports.createReview = async (req, res) => {
       stylistId: booking.stylistIds?.[0] || null,
       serviceId: booking.serviceIds?.[0] || null,
       rating,
-      reviewText,
-      recommend
+      comment
     });
 
     res.status(201).json({
@@ -185,5 +194,102 @@ exports.getAllReviews = async (req, res) => {
     res.json(reviews);
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+};
+
+
+exports.getReviewDashboard =  async (req, res) => {
+  try {
+    checkAdmin(req);
+    const stats = await Review.aggregate([
+      {
+        $group: {
+          _id: null,
+          totalReviews: { $sum: 1 },
+          averageRating: { $avg: "$rating" },
+          repliedReviews: {
+            $sum: {
+              $cond: [{ $eq: ["$replied", true] }, 1, 0]
+            }
+          }
+        }
+      },
+      {
+        $project: {
+          _id: 0,
+          totalReviews: 1,
+          repliedReviews: 1,
+          averageRating: { $round: ["$averageRating", 1] }
+        }
+      }
+    ]);
+
+    res.json(
+      stats[0] || {
+        averageRating: 0,
+        totalReviews: 0,
+        repliedReviews: 0
+      }
+    );
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+}
+
+
+/**
+ * GET /api/reviews/admin
+ * Query:
+ *   - rating (1–5)
+ */
+
+exports.getReviewsByRating = async (req, res) => {
+  try {
+    const { rating } = req.query;
+
+    const filter = {};
+    if (rating) filter.rating = Number(rating);
+
+    const reviews = await Review.find(filter)
+      .populate("userId", "firstname lastname email")
+      .populate("stylistId", "name")
+      .populate("serviceId", "name")
+      .populate("packageId", "name")
+      .populate({
+        path: "bookingId",
+        select: "bookingType"
+      })
+      .sort({ createdAt: -1 });
+
+    const formatted = reviews.map(r => {
+      const user = r.userId || {};
+
+      // 🔥 SINGLE SOURCE FOR UI
+      let serviceName = "General Appointment";
+
+      if (r.bookingId?.bookingType === "service") {
+        serviceName = r.serviceId?.name || "Service";
+      }
+
+      if (r.bookingId?.bookingType === "package") {
+        serviceName = r.packageId?.name || "Package";
+      }
+
+      return {
+        id: r._id,
+        customerName:
+          `${user.firstname || ""} ${user.lastname || ""}`.trim() || "Unknown User",
+        rating: r.rating,
+        service: serviceName, // ✅ package name comes here
+        stylist: r.stylistId?.name || "N/A",
+        status: r.replied ? "replied" : "pending",
+        date: r.createdAt
+      };
+    });
+
+    res.status(200).json(formatted);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: "Failed to fetch reviews" });
   }
 };

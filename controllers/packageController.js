@@ -28,13 +28,28 @@ exports.createPackage = async (req, res) => {
 
 exports.getPackages = async (req, res) => {
   try {
-    checkAdmin(req);
-    const packages = await Package.find().populate('services');
-    res.json(packages);
+    checkAdmin(req); // admin auth check
+
+    const packages = await Package.find()
+      .populate({
+        path: 'services',
+        select: 'name duration price'
+      })
+      .lean();
+
+    res.status(200).json({
+      success: true,
+      data: packages
+    });
+
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({
+      success: false,
+      message: err.message
+    });
   }
 };
+
 
 exports.getPackageById = async (req, res) => {
   try {

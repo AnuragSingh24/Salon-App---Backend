@@ -50,7 +50,8 @@ const packageSchema = new mongoose.Schema({
   icon: {
     type: String,
     enum: ['Crown', 'Heart', 'Sparkles', 'Zap', 'Gift'],
-    required: true
+    required: true,
+    default : 'Zap'
   },
   features: [
     {

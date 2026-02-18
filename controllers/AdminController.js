@@ -88,25 +88,25 @@ exports.getDashboardStats = async (req, res) => {
 
     // Current month revenue
 
-const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-endOfMonth.setHours(23, 59, 59, 999);
+    const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    endOfMonth.setHours(23, 59, 59, 999);
 
-const thisMonthRevenueAgg = await Booking.aggregate([
-  {
-    $match: {
-      date: { $gte: startOfMonth, $lte: endOfMonth },
-      status: { $in: ["confirmed", "completed"] }
-    }
-  },
-  {
-    $group: {
-      _id: null,
-      total: { $sum: "$totalPrice" }
-    }
-  }
-]);
+    const thisMonthRevenueAgg = await Booking.aggregate([
+      {
+        $match: {
+          date: { $gte: startOfMonth, $lte: endOfMonth },
+          status: { $in: ["confirmed", "completed"] }
+        }
+      },
+      {
+        $group: {
+          _id: null,
+          total: { $sum: "$totalPrice" }
+        }
+      }
+    ]);
 
-const thisMonthRevenue = thisMonthRevenueAgg[0]?.total || 0;
+    const thisMonthRevenue = thisMonthRevenueAgg[0]?.total || 0;
 
 
     res.status(200).json({
@@ -126,7 +126,6 @@ const thisMonthRevenue = thisMonthRevenueAgg[0]?.total || 0;
     });
   }
 };
-
 exports.getTodayAppointments = async (req, res) => {
   try {
     const startOfToday = new Date();
@@ -140,6 +139,7 @@ exports.getTodayAppointments = async (req, res) => {
     })
       .populate("userId", "firstname lastname")
       .populate("serviceIds", "name duration")
+      .populate("packageId", "name duration") // 👈 ADD THIS
       .populate("stylistIds", "name")
       .sort({ timeSlot: 1 });
 
@@ -148,13 +148,25 @@ exports.getTodayAppointments = async (req, res) => {
         ? `${booking.userId.firstname} ${booking.userId.lastname}`
         : "N/A";
 
-      const serviceName = booking.serviceIds[0]?.name || "Gneral Appoinment";
-      const duration = booking.serviceIds[0]?.duration || 0;
+      let serviceName = "General Appointment";
+      let duration = 0;
+
+      // 👇 CHECK PACKAGE FIRST
+      if (booking.packageId) {
+        serviceName = booking.packageId.name;
+        duration = booking.packageId.duration || 0;
+      }
+      // 👇 OTHERWISE SERVICE
+      else if (booking.serviceIds?.length > 0) {
+        serviceName = booking.serviceIds[0].name;
+        duration = booking.serviceIds[0].duration || 0;
+      }
+
       const stylistName = booking.stylistIds[0]?.name || "Stylist";
 
       return {
+        _id: booking._id,
         time: booking.timeSlot,
-        _id: booking._id, 
         duration: `${duration}min`,
         client: clientName,
         service: serviceName,
@@ -276,20 +288,36 @@ exports.getAppointmentsByDate = async (req, res) => {
     })
       .populate("userId", "firstname lastname")
       .populate("serviceIds", "name duration")
+      .populate("packageId", "name duration") // ✅ PACKAGE
       .populate("stylistIds", "name")
       .sort({ timeSlot: 1 });
 
-    const formatted = appointments.map((booking) => ({
-      id: booking._id,
-      time: booking.timeSlot,
-      duration: booking.serviceIds[0]?.duration || 0,
-      client: booking.userId
-        ? `${booking.userId.firstname} ${booking.userId.lastname}`
-        : "N/A",
-      service: booking.serviceIds[0]?.name || "Service",
-      stylist: booking.stylistIds[0]?.name || "Stylist",
-      status: booking.status
-    }));
+    const formatted = appointments.map((booking) => {
+      const isPackageBooking = booking.packageId && booking.packageId.name;
+
+      return {
+        id: booking._id,
+        time: booking.timeSlot,
+
+        duration: isPackageBooking
+          ? booking.packageId.duration
+          : booking.serviceIds[0]?.duration || 0,
+
+        client: booking.userId
+          ? `${booking.userId.firstname} ${booking.userId.lastname}`
+          : "N/A",
+
+        service: isPackageBooking
+          ? booking.packageId.name               // ✅ PACKAGE NAME
+          : booking.serviceIds[0]?.name || "Service",
+
+        stylist: booking.stylistIds[0]?.name || "Stylist",
+
+        status: booking.status,
+
+        bookingType: isPackageBooking ? "package" : "service" // 🔥 optional but useful
+      };
+    });
 
     res.json({
       success: true,

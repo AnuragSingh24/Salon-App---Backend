@@ -15,56 +15,98 @@ function checkAdmin(req) {
 // Create service (admin only)
 async function createService(req, res) {
   try {
-    checkAdmin(req);
-    const service = new Service(req.body);
-    await service.save();
-    res.status(201).json(service);
+
+     checkAdmin(req);
+    const {
+      name,
+      description,
+      duration,
+      price,
+      image,
+      category,
+      popular
+    } = req.body;
+
+    if (!name || !duration || !price || !category) {
+      return res.status(400).json({
+        message: "Required fields missing"
+      });
+    }
+    const normalizedCategory = category.trim().toLowerCase();
+
+    const service = await Service.create({
+      name,
+      description,
+      duration,
+      price,
+      image,
+     category : normalizedCategory,
+      popular
+    });
+
+    res.status(201).json({
+      success: true,
+      data: service
+    });
+
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    res.status(500).json({
+      success: false,
+      message: "Server Error",
+      error: err.message
+    });
   }
 }
 
 // Get all services (public)
 async function getServices(req, res) {
   try {
-    const services = await Service.find();
-    res.json(services);
+    const services = await Service.find({ active: true });
+    res.status(200).json(services);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 }
 
-
-async function getServiceHeaderPrams(req , res) {
-
-   
- try {
+async function getServiceHeaderPrams(req, res) {
+  try {
     // Read from query param: /api/services?category=nails
-    const raw = (req.query.category);
+    const raw = req.query.category;
     const cat = raw?.trim().toLowerCase();
 
-    const valid = ['hair', 'spa', 'nails', 'makeup', 'all'] ;
-    const category = (cat && valid.includes(cat )) ? cat : 'all';
+    const valid = ['hair', 'spa', 'nails', 'makeup', 'all'];
+    const category = (cat && valid.includes(cat)) ? cat : 'all';
 
-    // For debugging, to confirm what server actually receives
     console.log({
       queryCategoryRaw: raw,
       normalizedCategory: category,
       time: new Date().toISOString(),
     });
 
-    const query = category === 'all'
-      ? {}
-      : { category: new RegExp(`^${category}$`, 'i') }; // exact, case-insensitive
+    // ✅ base filter: only active services
+    const baseFilter = { active: true };
 
-    const services = await Service.find(query).sort({ id: 1 }).lean();
+    // ✅ add category filter if not "all"
+    const query =
+      category === 'all'
+        ? baseFilter
+        : {
+            ...baseFilter,
+            category: new RegExp(`^${category}$`, 'i'),
+          };
+
+    const services = await Service
+      .find(query)
+      .sort({ id: 1 })
+      .lean();
+
     return res.json(services);
   } catch (err) {
     console.error(err);
     return res.status(500).json({ error: err.message ?? 'Internal Server Error' });
   }
-  
 }
+
 
 // Get service by ID (public)
 async function getServiceById(req, res) {

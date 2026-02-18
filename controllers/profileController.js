@@ -203,6 +203,7 @@ exports.getAppointmentHistory = async (req, res) => {
       status: { $in: ['completed'] }
     })
       .populate('serviceIds', 'name price')
+      .populate('packageId', 'name price')
       .populate('stylistIds', 'name')
       .sort({ date: -1 })
       .lean();
@@ -214,13 +215,32 @@ exports.getAppointmentHistory = async (req, res) => {
           bookingId: b._id
         }).lean();
 
+        // Determine booking type
+        let title = "General Appointment";
+        let price = b.totalPrice || 0;
+
+        if (b.packageId) {
+          title = b.packageId.name;
+          price = b.packageId.price;
+        } 
+        else if (b.serviceIds && b.serviceIds.length > 0) {
+          title = b.serviceIds[0].name;
+          price = b.serviceIds[0].price;
+        }
+
         return {
           id: b._id,
-          serviceTitle: b.serviceIds?.[0]?.name || 'Service',
-          stylistName: b.stylistIds?.[0]?.name || 'Stylist',
+          bookingType: b.packageId
+            ? "package"
+            : b.serviceIds?.length > 0
+            ? "service"
+            : "general",
+
+          title,
+          stylistName: b.stylistIds?.[0]?.name || "Stylist",
           date: b.date,
           time: b.timeSlot,
-          price: b.totalPrice,
+          price,
           review: review
             ? {
                 rating: review.rating,
@@ -231,10 +251,12 @@ exports.getAppointmentHistory = async (req, res) => {
       })
     );
 
-    res.json({ bookings: formatted });
+    res.status(200).json({
+      success: true,
+      bookings: formatted
+    });
 
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 };
-
