@@ -4,7 +4,9 @@ const transporter = nodemailer.createTransport({
   host: "smtp.gmail.com",
   port: 587,
   secure: false,        // false for 587 (STARTTLS)
-  auth: { user: EMAIL_USER, pass: EMAIL_PASS },
+ auth: {
+    user: process.env.EMAIL_USER || "anuragdrock5479@gmail.com", // your gmail
+    pass: process.env.EMAIL_PASS || "xujqnbwgoxrgydmk"  // app password},
   requireTLS: true,     // enforce STARTTLS
   connectionTimeout: 30_000,
   greetingTimeout: 20_000,
