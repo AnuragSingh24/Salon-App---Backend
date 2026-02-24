@@ -7,11 +7,6 @@ const transporter = nodemailer.createTransport({
  auth: {
     user: process.env.EMAIL_USER || "anuragdrock5479@gmail.com", // your gmail
     pass: process.env.EMAIL_PASS || "xujqnbwgoxrgydmk"  // app password},
-  requireTLS: true,     // enforce STARTTLS
-  connectionTimeout: 30_000,
-  greetingTimeout: 20_000,
-  socketTimeout: 60_000,
-  family: 4,
 });
 
 exports.sendOtpEmail = async (email, otp) => {
