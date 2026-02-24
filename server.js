@@ -24,7 +24,7 @@ app.use(express.json());
 app.use(cors({
   origin: [
     "http://localhost:3002",
-    "https://your-frontend-domain.com"
+    "https://salon-app-mauve.vercel.app/"
   ],
   credentials: true
 }));
