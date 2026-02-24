@@ -23,7 +23,8 @@
     "node-cron": "^4.2.1",
     "nodemailer": "^7.0.13",
     "passport": "^0.7.0",
-    "passport-google-oauth20": "^2.0.0"
+    "passport-google-oauth20": "^2.0.0",
+    "cors" : "^2.8.5"
   },
   "devDependencies": {
     "nodemon": "^2.0.22"
