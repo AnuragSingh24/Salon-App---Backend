@@ -13,6 +13,7 @@ const stylistRouter = require('./routes/stylist');
 const mailRouter = require('./routes/mail');
 const reviewRouter =  require('./routes/review');
 const adminRouter = require('./routes/admin');
+const cors = require('cors');
 const timeSlotRouter =  require('./routes/timeSlotRoutes');
 
 const app = express();
