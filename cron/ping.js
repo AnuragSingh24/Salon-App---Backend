@@ -2,7 +2,7 @@
 import cron from 'node-cron';
 import axios from 'axios';
 
-const TARGET = process.env.PING_URL || 'https://your-render-service.onrender.com/health';
+const TARGET = process.env.PING_URL || 'https://salon-app-backend-jxd0.onrender.com';
 
 async function ping() {
   try {
